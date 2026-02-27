@@ -1,36 +1,27 @@
-clear
-% close
+clear all
 glvs
-ts = 0.1;        %采样周期
-n = 3;    % 子样数
-att0=[0;0;0]*glv.deg; vn0=[0;0;0]; pos0=[0*glv.deg;0;0];   %初始值设置
-qnb0 = a2qnb(att0);
-vn = vn0; pos = pos0;
-[wnie, wnen, RMh, RNh, gn] = earth(pos, vn0);
-wbib = qmulv(qconj(qnb0),wnie);
-fb = qmulv(qconj(qnb0),-gn);
-wm=wbib*ts; vm=fb*ts;   %静止时角增量和比力增量
-eb = [0.01; 0.01; 0.01]*glv.dph; web =  [0.001; 0.001; 0.001]*glv.dph; % 陀螺误差
-db =  [100; 100; 100]*glv.ug;  wdb =  [10; 10; 10]*glv.ug; % 加速度计误差
-phi = [0.5;0.5;3]*glv.min; qnb = qaddphi(qnb0,phi); % 加入姿态误差
+load data\trj100ms.mat
+[qnb,vn,pos,qnb0,vn0,pos0] = nav_init(trj_0(1,1:3)',trj_0(1,4:6)',trj_0(1,7:9)',...
+                                        0*[0.5;0.5;3]*glv.min, 0.1, 10);
+[eb,web,db,wdb] = drift_bias([0;1;0;1]);
+[wm,vm] = ImuAddErr(trj_k(:,10:12)*Ts,trj_k(:,13:15)*Ts,eb,web,db,wdb,Ts);
+n = 2;    % 子样数
 kk = 1;
-t = 3600;  % 总时间长度
-len = fix(t/ts/n); errphi=zeros(len,3); errvn=errphi; errpos=errphi;
-for k=0:n:len*n
-    for k1=1:n
-        wme(:,k1) = wm+(eb+web.*randn(3,1))*ts;  % 构造多子样数据
-        vme(:,k1) = vm+(db+wdb.*randn(3,1))*ts;
-    end
-    [qnb,vn,pos]=sins(qnb,vn,pos,wme,vme,ts); 
-    vn(3) = 0;  % 限定高度发散
-    errphi(kk,:) = qq2phi(qnb,qnb0)'; %求姿态误差
-    errvn(kk,:) = (vn-vn0)';
-    errpos(kk,:) = (pos-pos0)';
+len = fix(length(wm)/n-1); err=zeros(len,9);
+for k=1:n:len*n
+    k1 = k+n-1;
+    wme = wm(k:k1,:)';  % 构造多子样数据
+    vme = vm(k:k1,:)';
+    qnb0 = a2qnb(trj_k(k1,1:3)'); vn0=trj_k(k1,4:6)'; pos0=trj_k(k1,7:9)';  %真值
+    [qnb,vn,pos]=sins(qnb,vn,pos,wme,vme,Ts); 
+%     vn(3) = 0;  % 限定高度发散
+    err(kk,:) = nav_err(qnb,vn,pos,qnb0,vn0,pos0)';
     kk = kk+1;
+    timedisp(kk,n*Ts,100);
 end
-time = [1:length(errphi)]*ts*n;
+time = [1:length(err)]*Ts*n;
 figure,
-subplot(3,1,1),plot(time,errphi/glv.min), ylabel('\it\phi\rm / arcmin'); grid on
-subplot(3,1,2),plot(time,errvn), ylabel('\it\delta V\rm / m/s');  grid on
-subplot(3,1,3),plot(time,[errpos(:,1:2)*glv.Re,errpos(:,3)]), ylabel('\it\delta P\rm / m'); grid on
+subplot(3,1,1),plot(time,err(:,1:3)/glv.min), ylabel('\it\phi\rm / arcmin'); grid on
+subplot(3,1,2),plot(time,err(:,4:6)), ylabel('\it\delta V\rm / m/s');  grid on
+subplot(3,1,3),plot(time,[err(:,7:8)*glv.Re,err(:,9)]), ylabel('\it\delta P\rm / m'); grid on
 xlabel('\itt\rm / s'); 
